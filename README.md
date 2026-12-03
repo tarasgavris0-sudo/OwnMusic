@@ -1,0 +1,115 @@
+# OwnMusic
+
+A Minecraft **1.21.1** mod that replaces the vanilla background music (menu,
+overworld, nether, end and individual biomes) with your own tracks from a
+folder. Drop files in, they play. No resource pack, no manual JSON.
+
+## Features
+
+- Automatic folder scanning — new files are picked up within a few seconds.
+- Separate playlists for menu, world, dimensions and biomes.
+- Replaces vanilla music instead of stacking on top of it (configurable).
+- Shuffle, volume multiplier, gap between tracks and edge fade.
+- One codebase, three jars: **Fabric**, **classic Forge**, **NeoForge**.
+
+## Supported formats
+
+| Format | Status |
+| --- | --- |
+| `.ogg` (Vorbis), `.oga` | supported (Minecraft's built-in JOrbis) |
+| `.opus` | supported (Concentus + our Ogg reader) |
+| `.mp3` | supported (JLayer, bundled) |
+| `.wav` | supported (Java sound API) |
+| `.flac` | supported (jFLAC, bundled) |
+| `.m4a`, `.aac` | supported (JAAD, bundled) |
+
+## Music folder
+
+On first launch the mod creates:
+
+```
+config/ownmusic/
+  config.json       <- optional settings, created with defaults
+  music/            <- put your tracks here
+```
+
+Inside `music/`, folder names decide where a track plays:
+
+```
+music/
+  menu/song.ogg              main menu
+  world/song.mp3             overworld
+  nether/song.mp3            the nether
+  end/song.ogg               the end
+  biome/plains/song.ogg      plains biome
+  biome/minecraft/desert/    desert biome (namespace folder also works)
+  song.wav                   fallback, can play in any context
+```
+
+Files directly in `music/` are a shared fallback added to every playlist.
+Biome folders use the biome resource path, so `minecraft:plains` can be
+written as `biome/plains/` or `biome/minecraft/plains/`.
+
+## Config
+
+`config/ownmusic/config.json` is generated automatically. You only need to
+edit it if you want to change behaviour:
+
+```json
+{
+  "enabled": true,
+  "mode": "replace",
+  "shuffle": true,
+  "volumeMultiplier": 1.0,
+  "rescanSeconds": 5,
+  "gapSeconds": 1.0,
+  "fadeSeconds": 0.1
+}
+```
+
+`mode` can be `replace` (vanilla music is silenced) or `additive` (both play).
+
+## Building
+
+Requires JDK 21.
+
+```bash
+./gradlew build
+```
+
+Output jars:
+
+- `fabric/build/libs/ownmusic-fabric-1.21.1-<version>.jar`
+- `forge/build/libs/ownmusic-forge-1.21.1-<version>.jar`
+- `neoforge/build/libs/ownmusic-neoforge-1.21.1-<version>.jar`
+
+Install only the jar matching your mod loader.
+
+## Project layout
+
+```
+common/    shared code: scanner, decoders, OpenAL player, scheduler, mixins
+fabric/    Fabric entrypoint and metadata
+forge/     Forge entrypoint and metadata
+neoforge/  NeoForge entrypoint and metadata
+```
+
+Mojang official mappings plus Parchment are used throughout, which makes
+porting to newer Minecraft versions easier.
+
+## License
+
+OwnMusic code is [MIT](LICENSE).
+
+Bundled third-party code (all bundled via Jar-in-Jar / Fabric `include`):
+
+- **JLayer 1.0.1** — LGPL 2.1, MP3 decoding
+- **Concentus 1.0.2** — BSD 3-Clause, Opus decoding
+- **jFLAC 1.5.2** — LGPL 2.1, FLAC decoding
+- **JAAD 0.9.4** — Apache 2.0, M4A/AAC decoding
+
+Full license texts are [COPYING.LGPL](COPYING.LGPL),
+[COPYING.APACHE](COPYING.APACHE) and [NOTICE](NOTICE). OGG Vorbis decoding
+uses Minecraft's own JOrbis classes, not a bundled copy.
+
+You are responsible for having the rights to any audio files you add.

@@ -1,0 +1,58 @@
+OwnMusic
+Copyright (c) 2026 OwnMusic contributors
+
+This mod is licensed under the MIT License (see LICENSE).
+
+Third-party software bundled in release jars:
+
+1. JLayer 1.0.1 (javazoom:jlayer)
+   Copyright (c) JavaZOOM 1999-2008
+   License: GNU Lesser General Public License, version 2.1
+   Full text: COPYING.LGPL (also included in every release jar)
+   Source: https://github.com/javazoom/jlayer
+   Used for streaming MP3 decoding.
+
+2. Concentus 1.0.2 (io.github.jaredmdobson:concentus)
+   Copyright (c) Skype Limited, Xiph.Org Foundation, CSIRO, Microsoft
+   Corporation, Jean-Marc Valin, Gregory Maxwell, Mark Borgerding,
+   Timothy B. Terriberry, Logan Stromberg
+   License: BSD 3-Clause
+   Source: https://github.com/lostromb/concentus
+   Used for Ogg Opus decoding. The Ogg page reader in OwnMusic is our own code.
+
+   Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions
+   are met:
+   - Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+   - Redistributions in binary form must reproduce the above copyright notice,
+     this list of conditions and the following disclaimer in the documentation
+     and/or other materials provided with the distribution.
+   - Neither the name of Internet Society, IETF or IETF Trust, nor the names
+     of specific contributors, may be used to endorse or promote products
+     derived from this software without specific prior written permission.
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+   AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+   IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+   ARE DISCLAIMED.
+
+3. jFLAC 1.5.2 (org.jflac:jflac-codec)
+   Copyright (c) David R Robison, Bruce A. MacNaughton, Florian Bomers,
+   Alan Raison, Nicolas Guillaumin
+   License: GNU Lesser General Public License, version 2.1 (COPYING.LGPL)
+   Source: https://github.com/nguillaumin/jflac
+   Used for FLAC decoding via the Java sound API.
+
+4. JAAD 0.9.4 (com.tianscar.javasound:jaad)
+   Copyright (c) Karstian Lee and contributors
+   License: Apache License 2.0 (COPYING.APACHE, included in every release jar)
+   Source: https://github.com/Tianscar/jaadec
+   Used for M4A/AAC decoding via the Java sound API.
+
+5. JOrbis (com.jcraft:jorbis / com.jcraft:jogg)
+   Used by Minecraft itself for OGG Vorbis decoding. OwnMusic calls the
+   vanilla JOrbisAudioStream class and does not bundle a separate copy.
+   License: LGPL (see the Minecraft distribution for details).
+
+OwnMusic does not bundle any audio files. You are responsible for having
+the rights to any music you place in its folder.

@@ -71,28 +71,35 @@ edit it if you want to change behaviour:
 
 ## Building
 
-Requires JDK 21.
+Requires JDK 21. Each Minecraft version lives in its own folder under
+`versions/`.
 
 ```bash
+cd versions/1.21.1
 ./gradlew build
 ```
 
 Output jars:
 
-- `fabric/build/libs/ownmusic-fabric-1.21.1-<version>.jar`
-- `forge/build/libs/ownmusic-forge-1.21.1-<version>.jar`
-- `neoforge/build/libs/ownmusic-neoforge-1.21.1-<version>.jar`
+- `versions/1.21.1/fabric/build/libs/ownmusic-fabric-1.21.1-<version>.jar`
+- `versions/1.21.1/forge/build/libs/ownmusic-forge-1.21.1-<version>.jar`
+- `versions/1.21.1/neoforge/build/libs/ownmusic-neoforge-1.21.1-<version>.jar`
 
 Install only the jar matching your mod loader.
 
-## Project layout
+## Repository layout
 
 ```
-common/    shared code: scanner, decoders, OpenAL player, scheduler, mixins
-fabric/    Fabric entrypoint and metadata
-forge/     Forge entrypoint and metadata
-neoforge/  NeoForge entrypoint and metadata
+versions/
+  1.21.1/          one complete, self-contained project per Minecraft version
+    common/        shared code: scanner, decoders, OpenAL player, scheduler, mixins
+    fabric/        Fabric entrypoint and metadata
+    forge/         Forge entrypoint and metadata
+    neoforge/      NeoForge entrypoint and metadata
 ```
+
+New Minecraft versions are added as new folders under `versions/`, so all
+loaders for a version are built together without extra Git branches.
 
 Mojang official mappings plus Parchment are used throughout, which makes
 porting to newer Minecraft versions easier.

@@ -57,25 +57,37 @@ repositories {
     }
 }
 
+// License files normally live in the repository root, but a version folder can
+// also be built on its own. Look next to the version project first, then walk
+// up the directory tree until the file is found.
+def sharedFile = { String name ->
+    def dir = rootProject.projectDir
+    while (dir != null) {
+        def candidate = new File(dir, name)
+        if (candidate.exists()) {
+            return candidate
+        }
+        dir = dir.parentFile
+    }
+    return rootProject.file(name)
+}
+
+def licenseFiles = ['LICENSE', 'NOTICE', 'COPYING.LGPL', 'COPYING.APACHE']
+        .collectEntries { [(it): sharedFile(it)] }
+def presentLicenseFiles = licenseFiles.findAll { key, file -> file.exists() }
+
 sourcesJar {
-    from(rootProject.file('LICENSE')) {
+    from(presentLicenseFiles['LICENSE']) {
         rename { "${it}_${mod_name}" }
     }
 }
 
 tasks.withType(Jar).configureEach {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from(rootProject.file('LICENSE')) {
-        rename { "${it}_${mod_name}" }
-    }
-    from(rootProject.file('NOTICE')) {
-        rename { "${it}_${mod_name}" }
-    }
-    from(rootProject.file('COPYING.LGPL')) {
-        rename { "${it}_${mod_name}" }
-    }
-    from(rootProject.file('COPYING.APACHE')) {
-        rename { "${it}_${mod_name}" }
+    presentLicenseFiles.each { String name, File file ->
+        from(file) {
+            rename { "${it}_${mod_name}" }
+        }
     }
 }
 

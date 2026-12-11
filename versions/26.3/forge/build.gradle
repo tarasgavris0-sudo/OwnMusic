@@ -1,0 +1,78 @@
+plugins {
+    id 'multiloader-loader'
+    id 'net.minecraftforge.gradle' version '[7.0.29,8.0)'
+    id 'net.minecraftforge.jarjar' version '0.2.3'
+}
+
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+
+    runs {
+        configureEach {
+            systemProperty 'forge.logging.console.level', 'debug'
+        }
+        register('client') {
+            workingDir = file('runs/client')
+            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+        }
+        register('server') {
+            workingDir = file('runs/server')
+            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+            args '--nogui'
+        }
+        register('data') {
+            workingDir = file('runs/data')
+            args '--mod', mod_id, '--all', '--output', file('src/generated/resources/'), '--existing', file('src/main/resources/')
+        }
+    }
+}
+
+sourceSets.main.resources.srcDir 'src/generated/resources'
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+jarJar.register()
+
+tasks.withType(Jar).configureEach {
+    manifest {
+        attributes['MixinConfigs'] = "${mod_id}.mixins.json,${mod_id}.forge.mixins.json"
+    }
+}
+
+tasks.named('jar') {
+    archiveClassifier = 'slim'
+}
+tasks.named('jarJar') {
+    archiveClassifier = null
+    archiveFileName = "ownmusic-forge-${minecraft_version}-${version}.jar"
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${minecraft_version}-${forge_version}")
+
+    implementation "javazoom:jlayer:1.0.1"
+    implementation "io.github.jaredmdobson:concentus:1.0.2"
+    implementation "org.jflac:jflac-codec:1.5.2"
+    implementation "com.tianscar.javasound:jaad:0.9.4"
+
+    jarJar('javazoom:jlayer:1.0.1') { jarJar.configure(it) { range = '[1.0.1,1.0.2)' } }
+    jarJar('io.github.jaredmdobson:concentus:1.0.2') { jarJar.configure(it) { range = '[1.0.2,1.0.3)' } }
+    jarJar('org.jflac:jflac-codec:1.5.2') { jarJar.configure(it) { range = '[1.5.2,1.5.3)' } }
+    jarJar('com.tianscar.javasound:jaad:0.9.4') { jarJar.configure(it) { range = '[0.9.4,0.9.5)' } }
+}
+
+tasks.named('build') {
+    dependsOn tasks.named('jarJar')
+}
+
+sourceSets.each {
+    def dir = layout.buildDirectory.dir("sourcesSets/${it.name}")
+    it.output.resourcesDir = dir
+    it.java.destinationDirectory = dir
+}

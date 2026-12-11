@@ -1,0 +1,201 @@
+package com.ownmusic.music;
+
+import com.ownmusic.Constants;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+/**
+ * Watches the music folder and groups files into playlists by their folder name.
+ * No JSON or manual registration is needed: dropping a file in is enough.
+ *
+ * <pre>
+ * ownmusic/
+ *   menu/           main menu
+ *   world/          overworld
+ *   nether/         the nether
+ *   end/            the end
+ *   biome/plains/   a specific biome (also biome/minecraft/plains/)
+ *   song.ogg        fallback, plays everywhere
+ * </pre>
+ */
+public final class MusicLibrary {
+    private static final Set<String> SUPPORTED = Set.of(
+            "ogg", "oga", "opus", "wav", "mp3", "flac", "m4a", "aac");
+
+    private final Path root;
+    private final Map<Path, Stamp> stamps = new HashMap<>();
+
+    private List<Track> menu = List.of();
+    private List<Track> overworld = List.of();
+    private List<Track> nether = List.of();
+    private List<Track> end = List.of();
+    private List<Track> global = List.of();
+    private Map<String, List<Track>> biomes = Map.of();
+
+    public MusicLibrary(Path root) {
+        this.root = root;
+    }
+
+    public Path root() {
+        return root;
+    }
+
+    /** Rescans the folder and reports whether the set of files actually changed. */
+    public boolean scan() {
+        try {
+            Files.createDirectories(root);
+        } catch (IOException e) {
+            Constants.LOG.warn("Cannot create music folder {}: {}", root, e.getMessage());
+            return false;
+        }
+
+        Map<Path, Stamp> current = new HashMap<>();
+        Set<Track> found = new LinkedHashSet<>();
+        try (Stream<Path> stream = Files.walk(root, 4)) {
+            stream.filter(Files::isRegularFile).forEach(path -> {
+                String ext = extension(path.getFileName().toString());
+                if (!SUPPORTED.contains(ext)) {
+                    Constants.LOG.warn("Skipping unsupported file {} (supported: ogg, oga, opus, wav, mp3, flac, m4a, aac)", path.getFileName());
+                    return;
+                }
+                try {
+                    long size = Files.size(path);
+                    long modified = Files.getLastModifiedTime(path).toMillis();
+                    current.put(path, new Stamp(size, modified));
+                    Path relative = root.relativize(path);
+                    String key = categorize(relative);
+                    found.add(new Track(path, relative.toString().replace('\\', '/'), key, size, modified));
+                } catch (IOException ignored) {
+                    // A file that disappears while scanning is simply skipped.
+                }
+            });
+        } catch (IOException e) {
+            Constants.LOG.warn("Cannot scan {}: {}", root, e.getMessage());
+            return false;
+        }
+
+        boolean changed = !current.equals(stamps);
+        stamps.clear();
+        stamps.putAll(current);
+        if (!changed) return false;
+
+        List<Track> newMenu = new ArrayList<>();
+        List<Track> newOverworld = new ArrayList<>();
+        List<Track> newNether = new ArrayList<>();
+        List<Track> newEnd = new ArrayList<>();
+        List<Track> newGlobal = new ArrayList<>();
+        Map<String, List<Track>> newBiomes = new HashMap<>();
+
+        for (Track track : found) {
+            String key = track.key();
+            if (key.equals(MusicContext.MENU)) newMenu.add(track);
+            else if (key.equals(MusicContext.OVERWORLD)) newOverworld.add(track);
+            else if (key.equals(MusicContext.NETHER)) newNether.add(track);
+            else if (key.equals(MusicContext.END)) newEnd.add(track);
+            else if (key.startsWith("biome:")) newBiomes.computeIfAbsent(key.substring(6), k -> new ArrayList<>()).add(track);
+            else newGlobal.add(track);
+        }
+
+        menu = sort(newMenu);
+        overworld = sort(newOverworld);
+        nether = sort(newNether);
+        end = sort(newEnd);
+        global = sort(newGlobal);
+        Map<String, List<Track>> sortedBiomes = new HashMap<>();
+        newBiomes.forEach((k, v) -> sortedBiomes.put(k, sort(v)));
+        biomes = sortedBiomes;
+
+        Constants.LOG.info("OwnMusic found {} tracks (menu {}, world {}, nether {}, end {}, biome {}, shared {})",
+                found.size(), menu.size(), overworld.size(), nether.size(), end.size(), biomes.size(), global.size());
+        return true;
+    }
+
+    public Selection select(MusicContext context) {
+        List<Track> primary;
+        String key;
+
+        if (MusicContext.MENU.equals(context.dimension())) {
+            primary = menu;
+            key = MusicContext.MENU;
+        } else {
+            String dimension = context.dimension();
+            if ("the_nether".equals(dimension)) {
+                primary = nether;
+                key = MusicContext.NETHER;
+            } else if ("the_end".equals(dimension)) {
+                primary = end;
+                key = MusicContext.END;
+            } else {
+                primary = overworld;
+                key = MusicContext.OVERWORLD;
+            }
+
+            if (context.biome() != null) {
+                String biomeKey = normalizeBiome(context.biome());
+                List<Track> biomeTracks = biomes.get(biomeKey);
+                if (biomeTracks != null && !biomeTracks.isEmpty()) {
+                    primary = biomeTracks;
+                    key = "biome:" + biomeKey;
+                }
+            }
+        }
+
+        List<Track> tracks = new ArrayList<>(primary);
+        tracks.addAll(global);
+        return new Selection(key, tracks);
+    }
+
+    private static String categorize(Path relative) {
+        String[] parts = relative.toString().replace('\\', '/').split("/");
+        if (parts.length < 2) return "global";
+        String folder = parts[0].toLowerCase(Locale.ROOT);
+        return switch (folder) {
+            case "menu" -> MusicContext.MENU;
+            case "world", "overworld" -> MusicContext.OVERWORLD;
+            case "nether" -> MusicContext.NETHER;
+            case "end" -> MusicContext.END;
+            case "biome" -> "biome:" + normalizeBiome(stripExtension(String.join("/", rest(parts))));
+            default -> "global";
+        };
+    }
+
+    private static String[] rest(String[] parts) {
+        String[] result = new String[parts.length - 1];
+        System.arraycopy(parts, 1, result, 0, result.length);
+        return result;
+    }
+
+    private static String stripExtension(String value) {
+        int dot = value.lastIndexOf('.');
+        return dot > 0 ? value.substring(0, dot) : value;
+    }
+
+    private static String extension(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
+    private static String normalizeBiome(String value) {
+        String normalized = value.toLowerCase(Locale.ROOT).replace(':', '/');
+        return normalized.startsWith("minecraft/") ? normalized.substring("minecraft/".length()) : normalized;
+    }
+
+    private static List<Track> sort(List<Track> tracks) {
+        tracks.sort((a, b) -> a.id().compareToIgnoreCase(b.id()));
+        return Collections.unmodifiableList(tracks);
+    }
+
+    private record Stamp(long size, long modified) {
+    }
+}

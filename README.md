@@ -1,8 +1,27 @@
 # OwnMusic
 
-A Minecraft **1.21.1** mod that replaces the vanilla background music (menu,
-overworld, nether, end and individual biomes) with your own tracks from a
-folder. Drop files in, they play. No resource pack, no manual JSON.
+A Minecraft mod for **1.21.1 – 1.21.11 and 26.1 – 26.4** that replaces the vanilla
+background music (menu, overworld, nether, end and individual biomes) with your
+own tracks from a folder. Drop files in, they play. No resource pack, no manual
+JSON.
+
+## Supported Minecraft versions
+
+| Minecraft | Fabric | Forge | NeoForge |
+| --- | --- | --- | --- |
+| 1.21.1 | yes | yes | yes |
+| 1.21.2 | yes | not released | beta only |
+| 1.21.3 – 1.21.5 | yes | yes | yes |
+| 1.21.6, 1.21.7 | yes | yes | beta only |
+| 1.21.8 | yes | yes | yes |
+| 1.21.9 | yes | yes | beta only |
+| 1.21.10, 1.21.11 | yes | yes | yes |
+| 26.1, 26.1.1 | yes | yes | beta only |
+| 26.1.2 – 26.3 | yes | yes | yes |
+| 26.4 | yes | yes | beta only |
+
+A loader is only shipped when it has a proper (non-beta) release for that
+Minecraft version. Forge never released 1.21.2, so that version is Fabric only.
 
 ## Features
 
@@ -71,13 +90,22 @@ edit it if you want to change behaviour:
 
 ## Building
 
-Requires JDK 21. Each Minecraft version lives in its own folder under
-`versions/`.
+Requires JDK 21 for 1.21.x and JDK 25 for 26.x. Each Minecraft version lives in
+its own folder under `versions/`.
 
 ```bash
 cd versions/1.21.1
 ./gradlew build
 ```
+
+```bash
+cd versions/26.3
+JAVA_HOME=/path/to/jdk-25 ./gradlew build
+```
+
+The loaders built for a version are declared by the `loaders` property in that
+version's `gradle.properties` (for example `loaders=fabric,forge`), so versions
+without a stable loader release simply skip that loader.
 
 Output jars:
 
@@ -85,7 +113,7 @@ Output jars:
 - `versions/1.21.1/forge/build/libs/ownmusic-forge-1.21.1-<version>.jar`
 - `versions/1.21.1/neoforge/build/libs/ownmusic-neoforge-1.21.1-<version>.jar`
 
-Install only the jar matching your mod loader.
+Install only the jar matching your Minecraft version and mod loader.
 
 ## Repository layout
 
@@ -99,10 +127,12 @@ versions/
 ```
 
 New Minecraft versions are added as new folders under `versions/`, so all
-loaders for a version are built together without extra Git branches.
+supported loaders for a version are built together without extra Git branches.
 
 Mojang official mappings plus Parchment are used throughout, which makes
-porting to newer Minecraft versions easier.
+porting to newer Minecraft versions easier. Minecraft 26.x is unobfuscated, so
+those ports skip mappings and Parchment entirely. The sound engine state is
+read through a mixin accessor instead of hardcoded reflection names.
 
 ## License
 

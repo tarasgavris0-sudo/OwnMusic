@@ -145,29 +145,8 @@ public final class OwnMusicClient {
         try {
             var soundManager = Minecraft.getInstance().getSoundManager();
             if (soundManager == null) return false;
-
-            // Fabric runtime uses intermediary names, Forge/NeoForge use mapped names.
-            String[] engineFields = {"soundEngine", "field_5590", "field_5552"};
-            String[] loadedFields = {"loaded", "field_5563"};
-
-            for (String engineFieldName : engineFields) {
-                try {
-                    var field = soundManager.getClass().getDeclaredField(engineFieldName);
-                    field.setAccessible(true);
-                    Object engine = field.get(soundManager);
-                    if (engine == null) continue;
-                    for (String loadedFieldName : loadedFields) {
-                        try {
-                            var loadedField = engine.getClass().getDeclaredField(loadedFieldName);
-                            loadedField.setAccessible(true);
-                            return loadedField.getBoolean(engine);
-                        } catch (NoSuchFieldException ignored) {
-                        }
-                    }
-                } catch (NoSuchFieldException ignored) {
-                }
-            }
-            return false;
+            var engine = ((com.ownmusic.mixin.SoundManagerAccessor) soundManager).ownmusic$getSoundEngine();
+            return engine != null && ((com.ownmusic.mixin.SoundEngineAccessor) engine).ownmusic$isLoaded();
         } catch (Throwable t) {
             return false;
         }

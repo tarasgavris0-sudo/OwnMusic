@@ -6,14 +6,35 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  list-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.scan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect version folders
+        id: scan
+        shell: bash
+        run: |
+          entries="[]"
+          for f in $(ls versions/*/gradle.properties | sort -V); do
+            v=$(basename "$(dirname "$f")")
+            j=$(grep -E '^java_version=' "$f" | cut -d= -f2 | tr -d '[:space:]')
+            entries=$(jq -c --arg v "$v" --arg j "${j:-21}" '. + [{"minecraft": $v, "java": $j}]' <<< "$entries")
+          done
+          echo "matrix={\"include\":$entries}" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: list-versions
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        # Add new Minecraft versions here once their folder exists under versions/.
-        minecraft: ['1.21.1']
+      matrix: ${{ fromJson(needs.list-versions.outputs.matrix) }}
     defaults:
       run:
         working-directory: versions/${{ matrix.minecraft }}
@@ -22,10 +43,11 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: ${{ matrix.java }}
       - uses: gradle/actions/setup-gradle@v3
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
+          gradle-home-cache-cleanup: true
       - name: Build all loaders
         run: ./gradlew build --no-daemon
       - name: Upload jars
@@ -33,9 +55,7 @@ jobs:
         with:
           name: ownmusic-jars-${{ matrix.minecraft }}
           path: |
-            versions/${{ matrix.minecraft }}/fabric/build/libs/ownmusic-fabric-*.jar
-            versions/${{ matrix.minecraft }}/forge/build/libs/ownmusic-forge-*.jar
-            versions/${{ matrix.minecraft }}/neoforge/build/libs/ownmusic-neoforge-*.jar
+            versions/${{ matrix.minecraft }}/**/build/libs/ownmusic-*.jar
             !**/*-sources.jar
             !**/*-javadoc.jar
             !**/*-dev.jar

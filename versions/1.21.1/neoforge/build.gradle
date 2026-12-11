@@ -11,8 +11,10 @@ neoForge {
         accessTransformers.from(at.absolutePath)
     }
     parchment {
-        minecraftVersion = parchment_minecraft
-        mappingsVersion = parchment_version
+        if (parchment_version != 'none') {
+            minecraftVersion = parchment_minecraft
+            mappingsVersion = parchment_version
+        }
     }
     runs {
         configureEach {

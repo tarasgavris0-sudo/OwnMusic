@@ -1,8 +1,11 @@
 package com.ownmusic.audio;
 
 import com.ownmusic.Constants;
+import com.ownmusic.debug.DebugLog;
 import com.ownmusic.music.Track;
 import org.lwjgl.openal.AL10;
+import org.lwjgl.openal.AL11;
+import org.lwjgl.openal.ALC10;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -20,6 +23,7 @@ import java.util.concurrent.Future;
 public final class MusicPlayer {
     private static final int BUFFER_COUNT = 4;
     private static final float BUFFER_SECONDS = 0.5f;
+    private static final long HEARTBEAT_MS = 30_000L;
 
     private final ExecutorService decoderThread = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "ownmusic-decoder");
@@ -43,10 +47,17 @@ public final class MusicPlayer {
     private boolean started;
     private int fadeSamples;
 
+    private boolean deviceLogged;
+    private long lastHeartbeat;
+    private long startedAt;
+    private long decodedBytes;
+    private float lastGain = -1.0f;
+
     /** Starts a track. Returns false when the file cannot be decoded. */
     public boolean play(Track track, float gain, float fadeSeconds) {
         stop();
         this.track = track;
+        logDevice();
         try {
             decoder = Decoders.open(track.path());
         } catch (Exception e) {
@@ -57,6 +68,7 @@ public final class MusicPlayer {
         int channels = decoder.channels();
         if (channels < 1 || channels > 2) {
             Constants.LOG.warn("OwnMusic only supports mono/stereo files, skipping {}", track.path().getFileName());
+            DebugLog.warn("skipping %s: %d channels (only mono/stereo supported)", track.id(), channels);
             closeDecoder();
             return false;
         }
@@ -85,7 +97,14 @@ public final class MusicPlayer {
         eof = false;
         started = false;
         active = true;
+        lastGain = gain;
+        lastHeartbeat = System.currentTimeMillis();
+        decodedBytes = 0L;
         decodeTask = decoderThread.submit(this::decodeLoop);
+
+        DebugLog.info("play %s | %.1f MB | %s, %d ch, %d Hz | decoder %s | gain %.3f, fade %.2fs",
+                track.id(), track.size() / 1048576.0, channels == 1 ? "mono" : "stereo",
+                channels, sampleRate, decoder.getClass().getSimpleName(), clamp(gain), fadeSeconds);
         return true;
     }
 
@@ -104,6 +123,7 @@ public final class MusicPlayer {
                     first = false;
                 }
                 decoded.add(chunk);
+                decodedBytes += chunk.length;
                 while (decoded.size() > BUFFER_COUNT + 2 && !Thread.currentThread().isInterrupted()) {
                     Thread.sleep(10);
                 }
@@ -112,6 +132,7 @@ public final class MusicPlayer {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
             Constants.LOG.warn("OwnMusic decoder error for {}: {}", track == null ? "?" : track.id(), e.getMessage());
+            DebugLog.error("decoder error for %s", e, track == null ? "?" : track.id());
         } finally {
             eof = true;
             current.close();
@@ -125,6 +146,10 @@ public final class MusicPlayer {
      */
     public boolean tick(float gain) {
         if (!active || source < 0) return false;
+        if (lastGain < 0.0f || Math.abs(gain - lastGain) > 0.02f) {
+            lastGain = gain;
+            DebugLog.info("gain changed to %.3f", clamp(gain));
+        }
         AL10.alSourcef(source, AL10.AL_GAIN, clamp(gain));
 
         if (!started) {
@@ -133,6 +158,10 @@ public final class MusicPlayer {
             if (queued >= 2 || (eof && queued > 0)) {
                 AL10.alSourcePlay(source);
                 started = true;
+                startedAt = System.currentTimeMillis();
+                lastHeartbeat = startedAt;
+                DebugLog.info("source started: state=%s, queued=%d, gain=%.3f",
+                        stateName(AL10.alGetSourcei(source, AL10.AL_SOURCE_STATE)), queued, clamp(gain));
             }
             return false;
         }
@@ -148,9 +177,27 @@ public final class MusicPlayer {
         int state = AL10.alGetSourcei(source, AL10.AL_SOURCE_STATE);
         if (state != AL10.AL_PLAYING && AL10.alGetSourcei(source, AL10.AL_BUFFERS_QUEUED) > 0) {
             AL10.alSourcePlay(source);
+            DebugLog.warn("source stalled (state=%s), restarted", stateName(state));
+        }
+
+        long now = System.currentTimeMillis();
+        if (now - lastHeartbeat >= HEARTBEAT_MS) {
+            lastHeartbeat = now;
+            if (DebugLog.enabled()) {
+                int offset = AL10.alGetSourcei(source, AL11.AL_SAMPLE_OFFSET);
+                DebugLog.info("heartbeat %s | state=%s, pos=%.1fs, queued=%d, gain=%.3f%s",
+                        track == null ? "?" : track.id(),
+                        stateName(AL10.alGetSourcei(source, AL10.AL_SOURCE_STATE)),
+                        sampleRate <= 0 ? 0.0 : offset / (double) sampleRate,
+                        AL10.alGetSourcei(source, AL10.AL_BUFFERS_QUEUED),
+                        clamp(gain), eof ? ", source eof" : "");
+            }
         }
 
         if (eof && decoded.isEmpty() && AL10.alGetSourcei(source, AL10.AL_BUFFERS_QUEUED) == 0) {
+            DebugLog.info("track finished: %s (played %.1fs, %.1f MB decoded)",
+                    track == null ? "?" : track.id(),
+                    (System.currentTimeMillis() - startedAt) / 1000.0, decodedBytes / 1048576.0);
             cleanup();
             active = false;
             return true;
@@ -188,6 +235,9 @@ public final class MusicPlayer {
     }
 
     public void stop() {
+        if (active && track != null) {
+            DebugLog.info("stop %s", track.id());
+        }
         active = false;
         if (decodeTask != null) {
             decodeTask.cancel(true);
@@ -218,6 +268,35 @@ public final class MusicPlayer {
         started = false;
     }
 
+    private void logDevice() {
+        if (deviceLogged || !DebugLog.enabled()) {
+            return;
+        }
+        deviceLogged = true;
+        try {
+            long context = ALC10.alcGetCurrentContext();
+            if (context == 0L) {
+                DebugLog.warn("OpenAL: no current context");
+                return;
+            }
+            long device = ALC10.alcGetContextsDevice(context);
+            String name = ALC10.alcGetString(device, ALC10.ALC_DEVICE_SPECIFIER);
+            DebugLog.info("OpenAL output device: %s", name == null ? "unknown" : name);
+        } catch (Throwable t) {
+            DebugLog.info("OpenAL output device: unavailable (%s)", t.toString());
+        }
+    }
+
+    private static String stateName(int state) {
+        return switch (state) {
+            case AL10.AL_INITIAL -> "INITIAL";
+            case AL10.AL_PLAYING -> "PLAYING";
+            case AL10.AL_PAUSED -> "PAUSED";
+            case AL10.AL_STOPPED -> "STOPPED";
+            default -> "UNKNOWN(" + state + ")";
+        };
+    }
+
     private static float clamp(float value) {
         return Math.max(0.0f, Math.min(2.0f, value));
     }
@@ -226,6 +305,19 @@ public final class MusicPlayer {
         int error = AL10.alGetError();
         if (error != AL10.AL_NO_ERROR) {
             Constants.LOG.warn("OwnMusic OpenAL error during {}: {}", where, error);
+            DebugLog.warn("OpenAL error during %s: %s (%d)", where, alErrorName(error), error);
         }
+    }
+
+    private static String alErrorName(int error) {
+        return switch (error) {
+            case AL10.AL_NO_ERROR -> "AL_NO_ERROR";
+            case AL10.AL_INVALID_NAME -> "AL_INVALID_NAME";
+            case AL10.AL_INVALID_ENUM -> "AL_INVALID_ENUM";
+            case AL10.AL_INVALID_VALUE -> "AL_INVALID_VALUE";
+            case AL10.AL_INVALID_OPERATION -> "AL_INVALID_OPERATION";
+            case AL10.AL_OUT_OF_MEMORY -> "AL_OUT_OF_MEMORY";
+            default -> "AL_ERROR_" + error;
+        };
     }
 }

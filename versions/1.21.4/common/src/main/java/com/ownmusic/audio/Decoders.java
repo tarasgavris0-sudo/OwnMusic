@@ -1,6 +1,7 @@
 package com.ownmusic.audio;
 
 import com.ownmusic.Constants;
+import com.ownmusic.debug.DebugLog;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -54,8 +55,10 @@ public final class Decoders {
             Object provider = impl.getDeclaredConstructor().newInstance();
             Holder.PROVIDERS.add(provider);
             Constants.LOG.debug("OwnMusic loaded audio provider {}", className);
+            DebugLog.info("audio provider loaded: %s", className);
         } catch (Throwable t) {
             Constants.LOG.warn("OwnMusic could not load audio provider {}: {}", className, t.toString());
+            DebugLog.warn("audio provider %s unavailable: %s", className, t.toString());
         }
     }
 
@@ -65,5 +68,6 @@ public final class Decoders {
 
     public static void warn(Path file, Exception e) {
         Constants.LOG.warn("OwnMusic cannot play {}: {}", file.getFileName(), e.getMessage());
+        DebugLog.error("cannot decode %s", e, file.getFileName());
     }
 }

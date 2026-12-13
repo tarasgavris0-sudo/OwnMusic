@@ -1,6 +1,6 @@
-# OwnMusic
+﻿# OwnMusic
 
-A Minecraft mod for **1.21.1 – 1.21.11 and 26.1 – 26.4** that replaces the vanilla
+A Minecraft mod for **1.20 - 1.20.6, 1.21.1 - 1.21.11 and 26.1 - 26.4** that replaces the vanilla
 background music (menu, overworld, nether, end and individual biomes) with your
 own tracks from a folder. Drop files in, they play. No resource pack, no manual
 JSON.
@@ -9,15 +9,21 @@ JSON.
 
 | Minecraft | Fabric | Forge | NeoForge |
 | --- | --- | --- | --- |
+| 1.20 - 1.20.1 | yes | yes | no (NeoForge did not exist yet) |
+| 1.20.2 | yes | yes | yes |
+| 1.20.3 | yes | yes | beta only |
+| 1.20.4 | yes | yes | yes |
+| 1.20.5 | yes | not released | beta only |
+| 1.20.6 | yes | yes | yes |
 | 1.21.1 | yes | yes | yes |
 | 1.21.2 | yes | not released | beta only |
-| 1.21.3 – 1.21.5 | yes | yes | yes |
+| 1.21.3 - 1.21.5 | yes | yes | yes |
 | 1.21.6, 1.21.7 | yes | yes | beta only |
 | 1.21.8 | yes | yes | yes |
 | 1.21.9 | yes | yes | beta only |
 | 1.21.10, 1.21.11 | yes | yes | yes |
 | 26.1, 26.1.1 | yes | yes | beta only |
-| 26.1.2 – 26.3 | yes | yes | yes |
+| 26.1.2 - 26.3 | yes | yes | yes |
 | 26.4 | yes | yes | beta only |
 
 A loader is only shipped when it has a proper (non-beta) release for that
@@ -25,7 +31,7 @@ Minecraft version. Forge never released 1.21.2, so that version is Fabric only.
 
 ## Features
 
-- Automatic folder scanning — new files are picked up within a few seconds.
+- Automatic folder scanning - new files are picked up within a few seconds.
 - Separate playlists for menu, world, dimensions and biomes.
 - Replaces vanilla music instead of stacking on top of it (configurable).
 - Shuffle, volume multiplier, gap between tracks and edge fade.
@@ -82,15 +88,36 @@ edit it if you want to change behaviour:
   "volumeMultiplier": 1.0,
   "rescanSeconds": 5,
   "gapSeconds": 1.0,
-  "fadeSeconds": 0.1
+  "fadeSeconds": 0.1,
+  "debug": false
 }
 ```
 
 `mode` can be `replace` (vanilla music is silenced) or `additive` (both play).
 
+## Debug log
+
+Set `"debug": true` in `config.json` and the mod writes
+`config/ownmusic/debug.log`. A fresh file is created on every launch; the
+previous one is kept as `debug.log.old`.
+
+The log records everything needed to understand a silent or broken setup:
+
+- config values and platform at startup;
+- every music file found, its size and its playlist;
+- which playlist matched the current context (menu, world, nether, end, biome);
+- which track was picked, why, and its decoder/format/sample rate;
+- OpenAL output device, gain, and a heartbeat every 30 seconds showing
+  `state=PLAYING` plus the playback position;
+- vanilla music suppression, sound engine reloads, decoder and OpenAL errors.
+
+If music is not heard, this file shows whether the mod actually started a
+track (then the problem is the mixer or volume) or never got that far.
+Turn `debug` off afterwards to stop writing the file.
+
 ## Building
 
-Requires JDK 21 for 1.21.x and JDK 25 for 26.x. Each Minecraft version lives in
+Requires JDK 17 for 1.20 - 1.20.4, JDK 21 for 1.20.5 - 1.21.x, and JDK 25 for 26.x. Each Minecraft version lives in
 its own folder under `versions/`.
 
 ```bash
@@ -119,34 +146,30 @@ Install only the jar matching your Minecraft version and mod loader.
 
 ```
 versions/
-  1.21.1/          one complete, self-contained project per Minecraft version
-    common/        shared code: scanner, decoders, OpenAL player, scheduler, mixins
-    fabric/        Fabric entrypoint and metadata
-    forge/         Forge entrypoint and metadata
-    neoforge/      NeoForge entrypoint and metadata
+  1.20/
+  1.20.1/
+  ...
+  26.4/
+    common/    shared code and mixins
+    fabric/    Fabric entry point
+    forge/     classic Forge entry point
+    neoforge/  NeoForge entry point (only where present)
 ```
 
-New Minecraft versions are added as new folders under `versions/`, so all
-supported loaders for a version are built together without extra Git branches.
+No publishing or Git tags/releases are done automatically; releases are
+created by hand when a version is tested.
 
-Mojang official mappings plus Parchment are used throughout, which makes
-porting to newer Minecraft versions easier. Minecraft 26.x is unobfuscated, so
-those ports skip mappings and Parchment entirely. The sound engine state is
-read through a mixin accessor instead of hardcoded reflection names.
+## GitHub Actions
 
-## License
+The `Build` workflow builds every folder under `versions/` in parallel and
+uploads the jars as artifacts (one bundle per Minecraft version). It runs on
+pushes to `main` and on pull requests. You can also start it manually from the
+Actions tab.
 
-OwnMusic code is [MIT](LICENSE).
+## Licenses
 
-Bundled third-party code (all bundled via Jar-in-Jar / Fabric `include`):
-
-- **JLayer 1.0.1** — LGPL 2.1, MP3 decoding
-- **Concentus 1.0.2** — BSD 3-Clause, Opus decoding
-- **jFLAC 1.5.2** — LGPL 2.1, FLAC decoding
-- **JAAD 0.9.4** — Apache 2.0, M4A/AAC decoding
-
-Full license texts are [COPYING.LGPL](COPYING.LGPL),
-[COPYING.APACHE](COPYING.APACHE) and [NOTICE](NOTICE). OGG Vorbis decoding
-uses Minecraft's own JOrbis classes, not a bundled copy.
-
-You are responsible for having the rights to any audio files you add.
+- **This mod:** MIT, see `LICENSE`.
+- **Bundled libraries (all permissive, bundled only in the built jar):** `JLayer` (LGPL-2.1+),
+  `Concentus` (BSD-3-Clause), `jFLAC` (Apache-2.0 / LGPL-2.1), `JAAD` (Public Domain).
+  Full license texts and notices are in `THIRD_PARTY_NOTICES.md` and the
+  `COPYING.*` / `NOTICE_*` files.

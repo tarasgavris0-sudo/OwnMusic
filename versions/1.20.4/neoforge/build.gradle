@@ -1,0 +1,59 @@
+plugins {
+    id 'multiloader-loader'
+    id 'net.neoforged.gradle.userdev' version '7.0.97'
+}
+
+// Automatically enable neoforge AccessTransformers if the file exists
+// This location is hardcoded in FML and can not be changed.
+// https://github.com/neoforged/FancyModLoader/blob/a952595eaaddd571fbc53f43847680b00894e0c1/loader/src/main/java/net/neoforged/fml/loading/moddiscovery/ModFile.java#L118
+def at = file('src/main/resources/META-INF/accesstransformer.cfg')
+if (at.exists()) {
+    minecraft.accessTransformers.file at
+}
+runs {
+    configureEach {
+        modSource project.sourceSets.main
+    }
+    client {
+        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+    }
+    server {
+        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+        programArgument '--nogui'
+    }
+    gameTestServer {
+        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+    }
+
+    data {
+        programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+    }
+}
+
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+jarJar.enable()
+
+dependencies {
+    implementation "net.neoforged:neoforge:${neoforge_version}"
+
+    implementation "javazoom:jlayer:1.0.1"
+    jarJar("javazoom:jlayer:[1.0.1,1.0.2)") {
+        version { prefer "1.0.1" }
+    }
+
+    implementation "io.github.jaredmdobson:concentus:1.0.2"
+    jarJar("io.github.jaredmdobson:concentus:[1.0.2,1.0.3)") {
+        version { prefer "1.0.2" }
+    }
+
+    implementation "org.jflac:jflac-codec:1.5.2"
+    jarJar("org.jflac:jflac-codec:[1.5.2,1.5.3)") {
+        version { prefer "1.5.2" }
+    }
+
+    implementation "com.tianscar.javasound:jaad:0.9.4"
+    jarJar("com.tianscar.javasound:jaad:[0.9.4,0.9.5)") {
+        version { prefer "0.9.4" }
+    }
+}

@@ -1,6 +1,7 @@
 package com.ownmusic.music;
 
 import com.ownmusic.Constants;
+import com.ownmusic.debug.DebugLog;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,6 +43,7 @@ public final class MusicLibrary {
     private List<Track> end = List.of();
     private List<Track> global = List.of();
     private Map<String, List<Track>> biomes = Map.of();
+    private boolean firstScan = true;
 
     public MusicLibrary(Path root) {
         this.root = root;
@@ -53,10 +55,12 @@ public final class MusicLibrary {
 
     /** Rescans the folder and reports whether the set of files actually changed. */
     public boolean scan() {
+        boolean initial = firstScan;
         try {
             Files.createDirectories(root);
         } catch (IOException e) {
             Constants.LOG.warn("Cannot create music folder {}: {}", root, e.getMessage());
+            DebugLog.warn("cannot create music folder %s: %s", root, e.toString());
             return false;
         }
 
@@ -67,6 +71,8 @@ public final class MusicLibrary {
                 String ext = extension(path.getFileName().toString());
                 if (!SUPPORTED.contains(ext)) {
                     Constants.LOG.warn("Skipping unsupported file {} (supported: ogg, oga, opus, wav, mp3, flac, m4a, aac)", path.getFileName());
+                    DebugLog.warn("skipping unsupported file %s (supported: ogg, oga, opus, wav, mp3, flac, m4a, aac)",
+                            path.getFileName());
                     return;
                 }
                 try {
@@ -82,13 +88,17 @@ public final class MusicLibrary {
             });
         } catch (IOException e) {
             Constants.LOG.warn("Cannot scan {}: {}", root, e.getMessage());
+            DebugLog.warn("cannot scan %s: %s", root, e.toString());
             return false;
         }
 
+        firstScan = false;
         boolean changed = !current.equals(stamps);
         stamps.clear();
         stamps.putAll(current);
-        if (!changed) return false;
+        if (!changed && !initial) {
+            return false;
+        }
 
         List<Track> newMenu = new ArrayList<>();
         List<Track> newOverworld = new ArrayList<>();
@@ -118,6 +128,22 @@ public final class MusicLibrary {
 
         Constants.LOG.info("OwnMusic found {} tracks (menu {}, world {}, nether {}, end {}, biome {}, shared {})",
                 found.size(), menu.size(), overworld.size(), nether.size(), end.size(), biomes.size(), global.size());
+
+        if (DebugLog.enabled()) {
+            DebugLog.info("library scan: %s", root);
+            for (Track track : found) {
+                DebugLog.info("track %s | %.1f MB | playlist %s", track.id(), track.size() / 1048576.0, track.key());
+            }
+            if (found.isEmpty()) {
+                DebugLog.warn("no supported audio files found, the mod will stay silent "
+                        + "(supported: ogg, oga, opus, wav, mp3, flac, m4a, aac)");
+            }
+            DebugLog.info("library totals: %d tracks (menu %d, world %d, nether %d, end %d, biome %d, shared %d)",
+                    found.size(), menu.size(), overworld.size(), nether.size(), end.size(), biomes.size(), global.size());
+            if (!biomes.isEmpty()) {
+                DebugLog.info("biome playlists: %s", biomes.keySet());
+            }
+        }
         return true;
     }
 
@@ -154,6 +180,20 @@ public final class MusicLibrary {
         List<Track> tracks = new ArrayList<>(primary);
         tracks.addAll(global);
         return new Selection(key, tracks);
+    }
+
+    /** Number of tracks in a playlist key, used by the debug log. */
+    public int sizeOf(String key) {
+        if (key == null) return 0;
+        if (MusicContext.MENU.equals(key)) return menu.size();
+        if (MusicContext.OVERWORLD.equals(key)) return overworld.size();
+        if (MusicContext.NETHER.equals(key)) return nether.size();
+        if (MusicContext.END.equals(key)) return end.size();
+        if (key.startsWith("biome:")) {
+            List<Track> tracks = biomes.get(key.substring(6));
+            return tracks == null ? 0 : tracks.size();
+        }
+        return global.size();
     }
 
     private static String categorize(Path relative) {

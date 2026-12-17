@@ -1,6 +1,6 @@
 ﻿# OwnMusic
 
-A Minecraft mod for **1.20 - 1.20.6, 1.21.1 - 1.21.11 and 26.1 - 26.4** that replaces the vanilla
+A Minecraft mod for **1.14.4 - 1.20.6, 1.21.1 - 1.21.11 and 26.1 - 26.4** that replaces the vanilla
 background music (menu, overworld, nether, end and individual biomes) with your
 own tracks from a folder. Drop files in, they play. No resource pack, no manual
 JSON.
@@ -9,6 +9,10 @@ JSON.
 
 | Minecraft | Fabric | Forge | NeoForge |
 | --- | --- | --- | --- |
+| 1.14.4, 1.15.2, 1.16.5 | yes | not shipped yet | no (NeoForge did not exist yet) |
+| 1.17.1 | yes | yes | no (NeoForge did not exist yet) |
+| 1.18.2 | yes | yes | no (NeoForge did not exist yet) |
+| 1.19.2, 1.19.4 | yes | yes | beta only |
 | 1.20 - 1.20.1 | yes | yes | no (NeoForge did not exist yet) |
 | 1.20.2 | yes | yes | yes |
 | 1.20.3 | yes | yes | beta only |
@@ -28,6 +32,8 @@ JSON.
 
 A loader is only shipped when it has a proper (non-beta) release for that
 Minecraft version. Forge never released 1.21.2, so that version is Fabric only.
+Forge for 1.14.4 - 1.16.5 is not shipped yet (mapping names differ from the
+shared Mojang-name source); those versions are Fabric only for now.
 
 ## Features
 
@@ -117,8 +123,9 @@ Turn `debug` off afterwards to stop writing the file.
 
 ## Building
 
-Requires JDK 17 for 1.20 - 1.20.4, JDK 21 for 1.20.5 - 1.21.x, and JDK 25 for 26.x. Each Minecraft version lives in
-its own folder under `versions/`.
+Requires JDK 8 for 1.14.4 - 1.16.5, JDK 16+ for 1.17.1, JDK 17 for 1.18.2 -
+1.20.4, JDK 21 for 1.20.5 - 1.21.x, and JDK 25 for 26.x. Each Minecraft version
+lives in its own folder under `versions/`.
 
 ```bash
 cd versions/1.21.1
@@ -146,6 +153,7 @@ Install only the jar matching your Minecraft version and mod loader.
 
 ```
 versions/
+  1.14.4/  ... older ports (Fabric only where noted above)
   1.20/
   1.20.1/
   ...

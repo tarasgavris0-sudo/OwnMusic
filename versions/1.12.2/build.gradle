@@ -1,2 +1,80 @@
-plugins {
+buildscript {
+    repositories {
+        mavenCentral()
+        maven { url = 'https://maven.minecraftforge.net' }
+    }
+    dependencies {
+        classpath 'net.minecraftforge.gradle:ForgeGradle:2.3.6'
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle.forge'
+
+// ForgeGradle 2.x uses "version" for the Minecraft + Forge pair.
+version = '1.12.2-14.23.5.2847'
+group = 'com.ownmusic'
+ext.modVersion = '0.1.2'
+
+sourceCompatibility = 1.8
+targetCompatibility = 1.8
+
+minecraft {
+    version = project.version
+    mappings = 'snapshot_20171003'
+    runDir = 'run'
+}
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.minecraftforge.net' }
+}
+
+// Libraries are merged into the mod jar (Forge 1.12.2 has no built-in jar-in-jar).
+configurations {
+    bundled
+}
+
+dependencies {
+    bundled 'javazoom:jlayer:1.0.1'
+    bundled 'io.github.jaredmdobson:concentus:1.0.2'
+    bundled 'org.jflac:jflac-codec:1.5.2'
+    bundled 'com.tianscar.javasound:jaad:0.9.4'
+    compile configurations.bundled
+}
+
+sourceSets {
+    main {
+        java { srcDirs = ['forge/src/main/java'] }
+        resources { srcDirs = ['forge/src/main/resources'] }
+    }
+}
+
+processResources {
+    inputs.property 'version', modVersion
+    filesMatching('mcmod.info') {
+        expand 'version': modVersion, 'mcversion': '1.12.2'
+    }
+}
+
+jar {
+    archiveName = "ownmusic-forge-1.12.2-${modVersion}.jar"
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from {
+        configurations.bundled.collect { it.isDirectory() ? it : zipTree(it) }
+    } {
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+        exclude 'META-INF/INDEX.LIST'
+    }
+    manifest {
+        attributes 'Implementation-Version': modVersion
+    }
+}
+
+task sourcesJar(type: Jar, dependsOn: classes) {
+    classifier = 'sources'
+    from sourceSets.main.allSource
+}
+
+artifacts {
+    archives sourcesJar
 }

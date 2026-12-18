@@ -6,7 +6,12 @@ import com.ownmusic.music.Track;
 import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.AL11;
 import org.lwjgl.openal.ALC10;
+import org.lwjgl.openal.ALCcontext;
+import org.lwjgl.openal.ALCdevice;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.IntBuffer;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
@@ -18,21 +23,24 @@ import java.util.concurrent.Future;
 /**
  * Streams one track at a time through OpenAL. Decoding happens on a daemon
  * thread; every OpenAL call stays on the client thread where Minecraft's
- * audio context is current.
+ * audio context is current. This is the LWJGL2 (1.12.2) variant.
  */
 public final class MusicPlayer {
     private static final int BUFFER_COUNT = 4;
     private static final float BUFFER_SECONDS = 0.5f;
     private static final long HEARTBEAT_MS = 30_000L;
 
-    private final ExecutorService decoderThread = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "ownmusic-decoder");
-        thread.setDaemon(true);
-        return thread;
+    private final ExecutorService decoderThread = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread thread = new Thread(r, "ownmusic-decoder");
+            thread.setDaemon(true);
+            return thread;
+        }
     });
 
-    private final ConcurrentLinkedQueue<short[]> decoded = new ConcurrentLinkedQueue<>();
-    private final Deque<Integer> freeBuffers = new ArrayDeque<>();
+    private final ConcurrentLinkedQueue<short[]> decoded = new ConcurrentLinkedQueue<short[]>();
+    private final Deque<Integer> freeBuffers = new ArrayDeque<Integer>();
 
     private AudioDecoder decoder;
     private Future<?> decodeTask;
@@ -80,7 +88,9 @@ public final class MusicPlayer {
 
         source = AL10.alGenSources();
         buffers = new int[BUFFER_COUNT];
-        AL10.alGenBuffers(buffers);
+        IntBuffer bufIds = directIntBuffer(BUFFER_COUNT);
+        AL10.alGenBuffers(bufIds);
+        bufIds.get(buffers);
         AL10.alSourcef(source, AL10.AL_GAIN, clamp(gain));
         AL10.alSourcef(source, AL10.AL_PITCH, 1.0f);
         AL10.alSourcef(source, AL10.AL_REFERENCE_DISTANCE, 0.0f);
@@ -100,7 +110,12 @@ public final class MusicPlayer {
         lastGain = gain;
         lastHeartbeat = System.currentTimeMillis();
         decodedBytes = 0L;
-        decodeTask = decoderThread.submit(this::decodeLoop);
+        decodeTask = decoderThread.submit(new Runnable() {
+            @Override
+            public void run() {
+                decodeLoop();
+            }
+        });
 
         DebugLog.info("play %s | %.1f MB | %s, %d ch, %d Hz | decoder %s | gain %.3f, fade %.2fs",
                 track.id(), track.size() / 1048576.0, channels == 1 ? "mono" : "stereo",
@@ -123,7 +138,7 @@ public final class MusicPlayer {
                     first = false;
                 }
                 decoded.add(chunk);
-                decodedBytes += chunk.length;
+                decodedBytes += (long) chunk.length;
                 while (decoded.size() > BUFFER_COUNT + 2 && !Thread.currentThread().isInterrupted()) {
                     Thread.sleep(10);
                 }
@@ -168,9 +183,8 @@ public final class MusicPlayer {
 
         int processed = AL10.alGetSourcei(source, AL10.AL_BUFFERS_PROCESSED);
         while (processed-- > 0) {
-            int[] unqueued = new int[1];
-            AL10.alSourceUnqueueBuffers(source, unqueued);
-            freeBuffers.add(unqueued[0]);
+            int unqueued = AL10.alSourceUnqueueBuffers(source);
+            freeBuffers.add(unqueued);
         }
         fill();
 
@@ -210,12 +224,11 @@ public final class MusicPlayer {
             short[] chunk = decoded.poll();
             if (chunk == null) break;
             int buffer = freeBuffers.poll();
-            var data = java.nio.ByteBuffer.allocateDirect(chunk.length * 2)
-                    .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            ByteBuffer data = ByteBuffer.allocateDirect(chunk.length * 2).order(ByteOrder.LITTLE_ENDIAN);
             for (short sample : chunk) data.putShort(sample);
             data.flip();
             AL10.alBufferData(buffer, alFormat, data, sampleRate);
-            AL10.alSourceQueueBuffers(source, new int[]{buffer});
+            AL10.alSourceQueueBuffers(source, buffer);
         }
     }
 
@@ -259,8 +272,12 @@ public final class MusicPlayer {
         if (source >= 0) {
             AL10.alSourceStop(source);
             AL10.alSourcei(source, AL10.AL_BUFFER, 0);
-            if (buffers != null) AL10.alDeleteBuffers(buffers);
-            AL10.alDeleteSources(new int[]{source});
+            if (buffers != null) {
+                IntBuffer b = directIntBuffer(buffers.length);
+                b.put(buffers).flip();
+                AL10.alDeleteBuffers(b);
+            }
+            AL10.alDeleteSources(source);
         }
         source = -1;
         buffers = null;
@@ -274,12 +291,12 @@ public final class MusicPlayer {
         }
         deviceLogged = true;
         try {
-            long context = ALC10.alcGetCurrentContext();
-            if (context == 0L) {
+            ALCcontext context = ALC10.alcGetCurrentContext();
+            if (context == null) {
                 DebugLog.warn("OpenAL: no current context");
                 return;
             }
-            long device = ALC10.alcGetContextsDevice(context);
+            ALCdevice device = ALC10.alcGetContextsDevice(context);
             String name = ALC10.alcGetString(device, ALC10.ALC_DEVICE_SPECIFIER);
             DebugLog.info("OpenAL output device: %s", name == null ? "unknown" : name);
         } catch (Throwable t) {
@@ -287,14 +304,16 @@ public final class MusicPlayer {
         }
     }
 
+    private static IntBuffer directIntBuffer(int size) {
+        return ByteBuffer.allocateDirect(size * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
+    }
+
     private static String stateName(int state) {
-        return switch (state) {
-            case AL10.AL_INITIAL -> "INITIAL";
-            case AL10.AL_PLAYING -> "PLAYING";
-            case AL10.AL_PAUSED -> "PAUSED";
-            case AL10.AL_STOPPED -> "STOPPED";
-            default -> "UNKNOWN(" + state + ")";
-        };
+        if (state == AL10.AL_INITIAL) return "INITIAL";
+        if (state == AL10.AL_PLAYING) return "PLAYING";
+        if (state == AL10.AL_PAUSED) return "PAUSED";
+        if (state == AL10.AL_STOPPED) return "STOPPED";
+        return "UNKNOWN(" + state + ")";
     }
 
     private static float clamp(float value) {
@@ -310,14 +329,12 @@ public final class MusicPlayer {
     }
 
     private static String alErrorName(int error) {
-        return switch (error) {
-            case AL10.AL_NO_ERROR -> "AL_NO_ERROR";
-            case AL10.AL_INVALID_NAME -> "AL_INVALID_NAME";
-            case AL10.AL_INVALID_ENUM -> "AL_INVALID_ENUM";
-            case AL10.AL_INVALID_VALUE -> "AL_INVALID_VALUE";
-            case AL10.AL_INVALID_OPERATION -> "AL_INVALID_OPERATION";
-            case AL10.AL_OUT_OF_MEMORY -> "AL_OUT_OF_MEMORY";
-            default -> "AL_ERROR_" + error;
-        };
+        if (error == AL10.AL_NO_ERROR) return "AL_NO_ERROR";
+        if (error == AL10.AL_INVALID_NAME) return "AL_INVALID_NAME";
+        if (error == AL10.AL_INVALID_ENUM) return "AL_INVALID_ENUM";
+        if (error == AL10.AL_INVALID_VALUE) return "AL_INVALID_VALUE";
+        if (error == AL10.AL_INVALID_OPERATION) return "AL_INVALID_OPERATION";
+        if (error == AL10.AL_OUT_OF_MEMORY) return "AL_OUT_OF_MEMORY";
+        return "AL_ERROR_" + error;
     }
 }

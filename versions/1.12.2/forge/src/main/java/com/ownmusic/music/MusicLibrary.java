@@ -31,18 +31,22 @@ import java.util.stream.Stream;
  * </pre>
  */
 public final class MusicLibrary {
-    private static final Set<String> SUPPORTED = Set.of(
-            "ogg", "oga", "opus", "wav", "mp3", "flac", "m4a", "aac");
+    private static final Set<String> SUPPORTED;
+    static {
+        Set<String> s = new LinkedHashSet<String>();
+        for (String e : new String[]{"ogg", "oga", "opus", "wav", "mp3", "flac", "m4a", "aac"}) s.add(e);
+        SUPPORTED = Collections.unmodifiableSet(s);
+    }
 
     private final Path root;
     private final Map<Path, Stamp> stamps = new HashMap<>();
 
-    private List<Track> menu = List.of();
-    private List<Track> overworld = List.of();
-    private List<Track> nether = List.of();
-    private List<Track> end = List.of();
-    private List<Track> global = List.of();
-    private Map<String, List<Track>> biomes = Map.of();
+    private List<Track> menu = Collections.<Track>emptyList();
+    private List<Track> overworld = Collections.<Track>emptyList();
+    private List<Track> nether = Collections.<Track>emptyList();
+    private List<Track> end = Collections.<Track>emptyList();
+    private List<Track> global = Collections.<Track>emptyList();
+    private Map<String, List<Track>> biomes = Collections.<String, List<Track>>emptyMap();
     private boolean firstScan = true;
 
     public MusicLibrary(Path root) {
@@ -200,14 +204,12 @@ public final class MusicLibrary {
         String[] parts = relative.toString().replace('\\', '/').split("/");
         if (parts.length < 2) return "global";
         String folder = parts[0].toLowerCase(Locale.ROOT);
-        return switch (folder) {
-            case "menu" -> MusicContext.MENU;
-            case "world", "overworld" -> MusicContext.OVERWORLD;
-            case "nether" -> MusicContext.NETHER;
-            case "end" -> MusicContext.END;
-            case "biome" -> "biome:" + normalizeBiome(stripExtension(String.join("/", rest(parts))));
-            default -> "global";
-        };
+        if ("menu".equals(folder)) return MusicContext.MENU;
+        if ("world".equals(folder) || "overworld".equals(folder)) return MusicContext.OVERWORLD;
+        if ("nether".equals(folder)) return MusicContext.NETHER;
+        if ("end".equals(folder)) return MusicContext.END;
+        if ("biome".equals(folder)) return "biome:" + normalizeBiome(stripExtension(String.join("/", rest(parts))));
+        return "global";
     }
 
     private static String[] rest(String[] parts) {
@@ -236,6 +238,23 @@ public final class MusicLibrary {
         return Collections.unmodifiableList(tracks);
     }
 
-    private record Stamp(long size, long modified) {
+    private static final class Stamp {
+        final long size;
+        final long modified;
+        Stamp(long size, long modified) { this.size = size; this.modified = modified; }
+        static Stamp of(Path path) {
+            try {
+                return new Stamp(Files.size(path), Files.getLastModifiedTime(path).toMillis());
+            } catch (IOException e) {
+                return new Stamp(-1, -1);
+            }
+        }
+        @Override public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Stamp)) return false;
+            Stamp other = (Stamp) o;
+            return size == other.size && modified == other.modified;
+        }
+        @Override public int hashCode() { return java.util.Objects.hash(size, modified); }
     }
 }

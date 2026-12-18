@@ -23,15 +23,13 @@ public final class Decoders {
         String name = file.getFileName().toString();
         int dot = name.lastIndexOf('.');
         String extension = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
-        var input = Files.newInputStream(file);
+        java.io.InputStream input = Files.newInputStream(file);
         try {
-            return switch (extension) {
-                case "ogg", "oga" -> new VorbisDecoder(input);
-                case "opus" -> new OggOpusDecoder(input);
-                case "wav", "flac", "m4a", "aac" -> new WavDecoder(input, extension);
-                case "mp3" -> new Mp3Decoder(input);
-                default -> throw new IOException("Unsupported audio format: ." + extension);
-            };
+            if ("ogg".equals(extension) || "oga".equals(extension)) return new VorbisDecoder(input);
+        if ("opus".equals(extension)) return new OggOpusDecoder(input);
+        if ("wav".equals(extension) || "flac".equals(extension) || "m4a".equals(extension) || "aac".equals(extension)) return new WavDecoder(input, extension);
+        if ("mp3".equals(extension)) return new Mp3Decoder(input);
+        throw new IOException("Unsupported audio format: ." + extension);
         } catch (Exception e) {
             input.close();
             throw e;

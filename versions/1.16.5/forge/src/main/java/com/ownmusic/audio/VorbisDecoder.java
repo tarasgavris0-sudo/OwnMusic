@@ -1,13 +1,14 @@
 package com.ownmusic.audio;
 
-import com.mojang.blaze3d.audio.OggAudioStream;
+import net.minecraft.client.audio.OggAudioStream;
 
 import javax.sound.sampled.AudioFormat;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 
-/** OGG Vorbis decoder built on the Ogg stream that Minecraft itself ships. */
+/** OGG Vorbis decoder built on the Ogg stream that Minecraft itself ships.
+ *  Forge 1.16.5 uses MCP class names, so this file overrides the common one. */
 public final class VorbisDecoder implements AudioDecoder {
     private final OggAudioStream stream;
     private final int channels;
@@ -38,7 +39,6 @@ public final class VorbisDecoder implements AudioDecoder {
         while (written < length) {
             if (pending == null || !pending.hasRemaining()) {
                 if (finished) break;
-                // OggAudioStream returns at least this many bytes unless the stream ended.
                 pending = stream.read((length - written) * 2);
                 if (pending == null || !pending.hasRemaining()) {
                     finished = true;

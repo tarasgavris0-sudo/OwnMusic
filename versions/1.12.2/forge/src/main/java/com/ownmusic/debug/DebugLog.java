@@ -128,7 +128,7 @@ public final class DebugLog {
             StringWriter trace = new StringWriter();
             error.printStackTrace(new PrintWriter(trace));
             for (String part : trace.toString().split("\\R")) {
-                if (part.isBlank()) {
+                if (part.trim().isEmpty()) {
                     continue;
                 }
                 line.append('\n').append("    ").append(part.trim());

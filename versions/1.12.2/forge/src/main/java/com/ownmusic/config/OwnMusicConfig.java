@@ -46,7 +46,8 @@ public final class OwnMusicConfig {
             config.save(file);
         } else {
             try {
-                String json = Files.readString(file, StandardCharsets.UTF_8);
+                byte[] bytes = Files.readAllBytes(file);
+                String json = new String(bytes, StandardCharsets.UTF_8);
                 OwnMusicConfig parsed = GSON.fromJson(json, OwnMusicConfig.class);
                 if (parsed != null) {
                     config.enabled = parsed.enabled;
@@ -75,7 +76,7 @@ public final class OwnMusicConfig {
     public void save(Path file) {
         try {
             Files.createDirectories(file.getParent());
-            Files.writeString(file, GSON.toJson(this), StandardCharsets.UTF_8);
+            Files.write(file, GSON.toJson(this).getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             Constants.LOG.warn("Could not write {}: {}", file, e.getMessage());
         }

@@ -139,3 +139,23 @@ sourceSets.each {
     it.output.resourcesDir = dir
     it.java.destinationDirectory = dir
 }
+
+// Forge 1.16.5 compiles against MCP class names, while the shared sources use
+// Mojang names. Compile MCP-specific copies for the classes touching Minecraft
+// and take the rest from the common source set.
+def mcpOverrides = [
+    'com/ownmusic/OwnMusicClient.java',
+    'com/ownmusic/audio/VorbisDecoder.java',
+    'com/ownmusic/mixin/MixinSoundEngine.java',
+    'com/ownmusic/mixin/SoundEngineAccessor.java',
+    'com/ownmusic/mixin/SoundManagerAccessor.java'
+] as Set
+def forgeSources = files(configurations.commonJava).asFileTree.matching {
+    exclude mcpOverrides
+}
+tasks.named('compileJava', JavaCompile) {
+    setSource(sourceSets.main.java.plus(forgeSources))
+}
+tasks.named('javadoc', Javadoc) {
+    setSource(sourceSets.main.java.plus(forgeSources))
+}

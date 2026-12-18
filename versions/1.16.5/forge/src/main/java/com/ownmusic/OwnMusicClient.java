@@ -8,16 +8,17 @@ import com.ownmusic.music.MusicLibrary;
 import com.ownmusic.music.Selection;
 import com.ownmusic.music.Track;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.RandomSource;
+import net.minecraft.client.audio.ISound;
+import net.minecraft.util.SoundCategory;
+import java.util.Random;
 
 import java.nio.file.Path;
 import java.util.List;
 
-/** Client-side coordinator: config, folder scanning, scheduling and playback. */
+/** Client-side coordinator: config, folder scanning, scheduling and playback.
+ *  Forge 1.16.5 uses MCP class names, so this file overrides the common one. */
 public final class OwnMusicClient {
-    private static final RandomSource RANDOM = RandomSource.create();
+    private static final Random RANDOM = new Random();
 
     private static boolean initialized;
     private static OwnMusicConfig config;
@@ -190,19 +191,19 @@ public final class OwnMusicClient {
         String dimension = mc.level.dimension().location().getPath();
         String biome = null;
         if (mc.player != null) {
-            biome = mc.level.getBiome(mc.player.blockPosition())
-                    .unwrapKey()
-                    .map(key -> key.location().toString())
-                    .orElse(null);
+            net.minecraft.world.biome.Biome b = mc.level.getBiome(mc.player.blockPosition());
+            net.minecraft.util.ResourceLocation key = mc.level.registryAccess()
+                    .registryOrThrow(net.minecraft.util.registry.Registry.BIOME_REGISTRY).getKey(b);
+            biome = key == null ? null : key.toString();
         }
         return new MusicContext(dimension, biome);
     }
 
     private static boolean audioReady() {
         try {
-            var soundManager = Minecraft.getInstance().getSoundManager();
+            net.minecraft.client.audio.SoundHandler soundManager = Minecraft.getInstance().getSoundManager();
             if (soundManager == null) return false;
-            var engine = ((com.ownmusic.mixin.SoundManagerAccessor) soundManager).ownmusic$getSoundEngine();
+            net.minecraft.client.audio.SoundEngine engine = ((com.ownmusic.mixin.SoundManagerAccessor) soundManager).ownmusic$getSoundEngine();
             return engine != null && ((com.ownmusic.mixin.SoundEngineAccessor) engine).ownmusic$isLoaded();
         } catch (Throwable t) {
             return false;
@@ -211,13 +212,13 @@ public final class OwnMusicClient {
 
     private static float musicVolume(Minecraft mc) {
         if (mc.options == null) return 1.0f;
-        return mc.options.getSoundSourceVolume(SoundSource.MUSIC) * config.volumeMultiplier;
+        return mc.options.getSoundSourceVolume(SoundCategory.MUSIC) * config.volumeMultiplier;
     }
 
     /** Called from the sound engine mixin to silence vanilla music. */
-    public static boolean shouldCancelVanillaMusic(SoundInstance sound) {
+    public static boolean shouldCancelVanillaMusic(ISound sound) {
         boolean cancel = config != null && config.enabled && config.replacesVanilla()
-                && sound != null && sound.getSource() == SoundSource.MUSIC;
+                && sound != null && sound.getSource() == SoundCategory.MUSIC;
         if (cancel) {
             long now = System.currentTimeMillis();
             if (now - lastVanillaLog > 60_000L) {

@@ -1,0 +1,16 @@
+﻿[
+  {
+    "modid": "ownmusic",
+    "name": "OwnMusic",
+    "description": "Replace the Minecraft background music with your own tracks from a folder.",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "url": "",
+    "updateUrl": "",
+    "authorList": ["OwnMusic"],
+    "credits": "",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]
